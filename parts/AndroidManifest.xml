@@ -107,6 +107,11 @@
                 android:value="true" />
         </service>
 
+        <service
+            android:name=".display.ColorService"
+            android:permission="ColorService">
+        </service>
+
         <activity
             android:name=".thermal.ThermalActivity"
             android:exported="false"
@@ -278,5 +283,4 @@
         </activity>
 
     </application>
-
 </manifest>
