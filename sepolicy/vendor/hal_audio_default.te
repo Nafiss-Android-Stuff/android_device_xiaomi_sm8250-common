@@ -13,3 +13,6 @@ allow hal_audio_default system_suspend_hwservice:hwservice_manager find;
 
 # Allow audio HAL to access DIAG
 allow hal_audio_default vendor_diag_device:chr_file { open read write };
+
+# Read the haptic resonance calibration without granting generic sysfs access.
+allow hal_audio_default vendor_sysfs_f0_value:file r_file_perms;
