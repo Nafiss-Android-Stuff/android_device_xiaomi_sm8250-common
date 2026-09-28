@@ -26,3 +26,6 @@ allow devicesettings_app {
 
 # Allow DeviceSettings to get settingsdebug.instant.packages prop
 get_prop(devicesettings_app, settingslib_prop)
+
+# Allow XiaomiParts to set VPP properties
+set_prop(devicesettings_app, vpp_prop)
