@@ -19,6 +19,7 @@ package org.lineageos.settings.hbm;
 
 import android.provider.Settings;
 import android.content.Context;
+import android.os.PowerManager;
 import android.content.SharedPreferences;
 import androidx.preference.Preference;
 import androidx.preference.Preference.OnPreferenceChangeListener;
@@ -30,6 +31,9 @@ public class HBMModeSwitch implements OnPreferenceChangeListener {
     private static final String HBM = "/sys/class/drm/card0/card0-DSI-1/disp_param";
     private static final String BACKLIGHT = "/sys/class/backlight/panel0-backlight/brightness";
     private static final String SAVED_BRIGHTNESS = "hbm_saved_brightness";
+    private static final String KEY_HBM = "hbm";
+    private static final long HBM_ON_MASK = 0x10000L;
+    private static final long HBM_OFF_MASK = 0xF0000L;
     private Context mContext;
 
     public HBMModeSwitch(Context context) {
@@ -56,10 +60,12 @@ public class HBMModeSwitch implements OnPreferenceChangeListener {
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(mContext);
         if (enabled) {
             int current = Settings.System.getInt(mContext.getContentResolver(),
-                    Settings.System.SCREEN_BRIGHTNESS, 255);
-            prefs.edit().putInt(SAVED_BRIGHTNESS, current).apply();
-            FileUtils.writeLine(getBACKLIGHT(), "2047");
-            Settings.System.putInt(mContext.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 255);
+                    Settings.System.SCREEN_BRIGHTNESS, getMaxBrightnessSetting(mContext));
+            if (!prefs.contains(SAVED_BRIGHTNESS)) {
+                prefs.edit().putInt(SAVED_BRIGHTNESS, current).apply();
+            }
+            FileUtils.writeLine(getBACKLIGHT(), String.valueOf(getPanelMaxBrightness(mContext)));
+            Settings.System.putInt(mContext.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, getMaxBrightnessSetting(mContext));
         }
         FileUtils.writeLine(getHBM(), enabled ? "0x10000" : "0xF0000");
         if (!enabled) {
@@ -67,10 +73,49 @@ public class HBMModeSwitch implements OnPreferenceChangeListener {
             if (saved >= 0) {
                 Settings.System.putInt(mContext.getContentResolver(),
                         Settings.System.SCREEN_BRIGHTNESS, saved);
-                FileUtils.writeLine(getBACKLIGHT(), String.valueOf(saved * 2047 / 255));
+                FileUtils.writeLine(getBACKLIGHT(), String.valueOf(saved * getPanelMaxBrightness(mContext) / getMaxBrightnessSetting(mContext)));
                 prefs.edit().remove(SAVED_BRIGHTNESS).apply();
             }
         }
         return true;
+    }
+
+    // Real HBM state from disp_param mask, saved preference fallback
+    public static boolean isEnabled(Context context) {
+        String value = FileUtils.readOneLine(HBM);
+        if (value != null) {
+            try {
+                String hex = value.trim();
+                if (hex.startsWith("0x") || hex.startsWith("0X")) hex = hex.substring(2);
+                long mask = Long.parseLong(hex, 16);
+                if (mask == HBM_ON_MASK) return true;
+                if (mask == HBM_OFF_MASK) return false;
+            } catch (NumberFormatException ignored) {}
+        }
+        return PreferenceManager.getDefaultSharedPreferences(context)
+                .getBoolean(KEY_HBM, false);
+    }
+
+    // Panel backlight max from kernel, 2047 or 4095
+    static int getPanelMaxBrightness(Context context) {
+        String value = FileUtils.readOneLine(
+                "/sys/class/backlight/panel0-backlight/max_brightness");
+        if (value != null) {
+            try {
+                int max = Integer.parseInt(value.trim());
+                if (max > 0) return max;
+            } catch (NumberFormatException ignored) {}
+        }
+        return 2047;
+    }
+
+    // Framework brightness setting max, 255 on alioth
+    static int getMaxBrightnessSetting(Context context) {
+        PowerManager pm = context.getSystemService(PowerManager.class);
+        if (pm != null) {
+            int max = pm.getMaximumScreenBrightnessSetting();
+            if (max > 0) return max;
+        }
+        return 255;
     }
 }

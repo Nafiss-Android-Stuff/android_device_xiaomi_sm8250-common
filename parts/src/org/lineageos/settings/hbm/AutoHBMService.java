@@ -51,20 +51,24 @@ public class AutoHBMService extends Service {
     }
 
     private void enableHBM(boolean enable) {
+        // Manual HBM owns the node, Auto must not enable or disable it
+        if (mSharedPrefs.getBoolean("hbm", false)) return;
         if (enable) {
             int current = Settings.System.getInt(getContentResolver(),
-                    Settings.System.SCREEN_BRIGHTNESS, 255);
-            mSharedPrefs.edit().putInt(SAVED_BRIGHTNESS, current).apply();
+                    Settings.System.SCREEN_BRIGHTNESS, HBMModeSwitch.getMaxBrightnessSetting(getApplicationContext()));
+            if (!mSharedPrefs.contains(SAVED_BRIGHTNESS)) {
+                mSharedPrefs.edit().putInt(SAVED_BRIGHTNESS, current).apply();
+            }
             FileUtils.writeLine(HBM, "0x10000");
-            FileUtils.writeLine(BACKLIGHT, "2047");
-            Settings.System.putInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 255);
+            FileUtils.writeLine(BACKLIGHT, String.valueOf(HBMModeSwitch.getPanelMaxBrightness(getApplicationContext())));
+            Settings.System.putInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, HBMModeSwitch.getMaxBrightnessSetting(getApplicationContext()));
         } else {
             FileUtils.writeLine(HBM, "0xF0000");
             int saved = mSharedPrefs.getInt(SAVED_BRIGHTNESS, -1);
             if (saved >= 0) {
                 Settings.System.putInt(getContentResolver(),
                         Settings.System.SCREEN_BRIGHTNESS, saved);
-                FileUtils.writeLine(BACKLIGHT, String.valueOf(saved * 2047 / 255));
+                FileUtils.writeLine(BACKLIGHT, String.valueOf(saved * HBMModeSwitch.getPanelMaxBrightness(getApplicationContext()) / HBMModeSwitch.getMaxBrightnessSetting(getApplicationContext())));
                 mSharedPrefs.edit().remove(SAVED_BRIGHTNESS).apply();
             }
         }

@@ -43,6 +43,13 @@ public class HBMModeTileService extends TileService {
         public void onReceive(Context context, Intent intent) {
             if (intent.getAction().equals(Intent.ACTION_SCREEN_OFF)) {
                 SharedPreferences sharedPrefs = PreferenceManager.getDefaultSharedPreferences(context);
+                FileUtils.writeLine(HBM, "0xF0000");
+                int saved = sharedPrefs.getInt(SAVED_BRIGHTNESS, -1);
+                if (saved >= 0) {
+                    Settings.System.putInt(context.getContentResolver(),
+                            Settings.System.SCREEN_BRIGHTNESS, saved);
+                    sharedPrefs.edit().remove(SAVED_BRIGHTNESS).apply();
+                }
                 sharedPrefs.edit().putBoolean(HBM_KEY, false).commit();
                 updateUI(false);
             }
@@ -73,7 +80,7 @@ public class HBMModeTileService extends TileService {
     public void onStartListening() {
         super.onStartListening();
         SharedPreferences sharedPrefs = PreferenceManager.getDefaultSharedPreferences(this);
-        updateUI(sharedPrefs.getBoolean(HBM_KEY, false));
+        updateUI(HBMModeSwitch.isEnabled(this));
     }
 
     @Override
@@ -85,13 +92,15 @@ public class HBMModeTileService extends TileService {
     public void onClick() {
         super.onClick();
         SharedPreferences sharedPrefs = PreferenceManager.getDefaultSharedPreferences(this);
-        final boolean enabled = !(sharedPrefs.getBoolean(HBM_KEY, false));
+        final boolean enabled = !HBMModeSwitch.isEnabled(this);
         if (enabled) {
             int current = Settings.System.getInt(getContentResolver(),
-                    Settings.System.SCREEN_BRIGHTNESS, 255);
-            sharedPrefs.edit().putInt(SAVED_BRIGHTNESS, current).apply();
-            FileUtils.writeLine(BACKLIGHT, "2047");
-            Settings.System.putInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 255);
+                    Settings.System.SCREEN_BRIGHTNESS, HBMModeSwitch.getMaxBrightnessSetting(this));
+            if (!sharedPrefs.contains(SAVED_BRIGHTNESS)) {
+                sharedPrefs.edit().putInt(SAVED_BRIGHTNESS, current).apply();
+            }
+            FileUtils.writeLine(BACKLIGHT, String.valueOf(HBMModeSwitch.getPanelMaxBrightness(this)));
+            Settings.System.putInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, HBMModeSwitch.getMaxBrightnessSetting(this));
 
         }
         FileUtils.writeLine(HBM, enabled ? "0x10000" : "0xF0000");
@@ -100,7 +109,7 @@ public class HBMModeTileService extends TileService {
             if (saved >= 0) {
                 Settings.System.putInt(getContentResolver(),
                         Settings.System.SCREEN_BRIGHTNESS, saved);
-                FileUtils.writeLine(BACKLIGHT, String.valueOf(saved * 2047 / 255));
+                FileUtils.writeLine(BACKLIGHT, String.valueOf(saved * HBMModeSwitch.getPanelMaxBrightness(this) / HBMModeSwitch.getMaxBrightnessSetting(this)));
                 sharedPrefs.edit().remove(SAVED_BRIGHTNESS).apply();
             }
         }

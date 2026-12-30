@@ -24,6 +24,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.os.SystemProperties;
+import android.provider.Settings;
 import android.util.Log;
 import androidx.preference.PreferenceManager;
 
@@ -53,6 +54,13 @@ public class BootCompletedReceiver extends BroadcastReceiver {
             Log.d(TAG, "Dirac is not present in system");
         }
         SharedPreferences sharedPrefs = PreferenceManager.getDefaultSharedPreferences(context);
+        // Panel HBM does not survive reboot, restore brightness and clear stale state
+        int savedBrightness = sharedPrefs.getInt("hbm_saved_brightness", -1);
+        if (savedBrightness >= 0) {
+            Settings.System.putInt(context.getContentResolver(),
+                    Settings.System.SCREEN_BRIGHTNESS, savedBrightness);
+        }
+        sharedPrefs.edit().remove("hbm").remove("hbm_saved_brightness").apply();
         ThermalUtils.startService(context);
         ColorService.startService(context);
         RefreshUtils.startService(context);
